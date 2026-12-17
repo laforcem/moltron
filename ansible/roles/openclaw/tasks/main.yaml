@@ -67,6 +67,70 @@
     - Reload moltron systemd
     - Restart openclaw gateway
 
+# The cap above stops a leak from taking down the VM but not from slowly
+# choking the gateway: on 2026.11.9 it held workers and heap for weeks until it
+# sat at MemoryHigh, throttled ~99k times (2026-12). Upstream has open issues
+# for this (#204494, #159662, #194157) and no fix or built-in recycle option,
+# so restart it weekly. Mon 04:30 is clear of the 03:00 dreaming cron.
+- name: Install weekly gateway restart service
+  ansible.builtin.copy:
+    dest: /home/moltron/.config/systemd/user/openclaw-gateway-restart.service
+    owner: moltron
+    group: moltron
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Restart the OpenClaw gateway to release retained memory
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/systemctl --user restart openclaw-gateway.service
+
+- name: Install weekly gateway restart timer
+  ansible.builtin.copy:
+    dest: /home/moltron/.config/systemd/user/openclaw-gateway-restart.timer
+    owner: moltron
+    group: moltron
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Weekly OpenClaw gateway restart
+
+      [Timer]
+      OnCalendar=Mon 04:30
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+# daemon_reload inline, not flush_handlers: flushing here would also fire the
+# pending gateway restart early, and the config tasks below queue another.
+- name: Enable weekly gateway restart timer
+  become: true
+  become_user: moltron
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}/bus"
+  ansible.builtin.systemd:
+    name: openclaw-gateway-restart.timer
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: started
+
+# Shares the core worker kinds instead of duplicating them per lane. Upstream
+# says it is not a memory cap, so the weekly restart above stays. Needs
+# OpenClaw 2026.12.x or newer; older releases reject the key.
+- name: Use the lean gateway resource profile
+  become: true
+  become_user: moltron
+  environment:
+    PATH: "/home/moltron/.local/bin:{{ ansible_env.PATH }}"
+  ansible.builtin.command:
+    cmd: 'openclaw config set gateway.resources.profile "lean"'
+    chdir: /home/moltron
+  notify: Restart openclaw gateway
+
 - name: Bind gateway to LAN for mobile app pairing
   become: true
   become_user: moltron
