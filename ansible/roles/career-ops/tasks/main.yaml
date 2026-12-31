@@ -172,3 +172,56 @@
   loop:
     - career-ops-scan.timer
     - career-ops-leads.timer
+
+# The dashboard has no login and can start AI runs. Warden's Caddy asks for a
+# password, so only warden may reach the port.
+- name: Restrict the dashboard port to warden only
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ openclaw_gateway_proxy_ip }}"
+    port: "3000"
+    proto: tcp
+
+- name: Require the domain
+  ansible.builtin.assert:
+    that: domain | length > 0
+    fail_msg: Set DOMAIN, see the README
+
+- name: Install the dashboard service
+  ansible.builtin.copy:
+    dest: /home/moltron/.config/systemd/user/career-ops-web.service
+    owner: moltron
+    group: moltron
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=career-ops dashboard
+
+      [Service]
+      WorkingDirectory=%h/career-ops/web
+      Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+      Environment=PORT=3000
+      Environment=CAREER_OPS_WEB_ALLOWED_HOSTS=career.lan.{{ domain }}
+      # The owner wants AI runs kept cheap.
+      Environment=ANTHROPIC_MODEL=claude-haiku-5-5
+      # Installs and rebuilds first if career-ops was updated.
+      ExecStart=/usr/bin/env node scripts/web-service.mjs run
+      Restart=always
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+  register: career_ops_web
+
+- name: Run the dashboard
+  become: true
+  become_user: moltron
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}/bus"
+  ansible.builtin.systemd:
+    name: career-ops-web.service
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: "{{ 'restarted' if career_ops_web.changed else 'started' }}"
