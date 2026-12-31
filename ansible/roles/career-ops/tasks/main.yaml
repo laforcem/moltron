@@ -10,12 +10,12 @@
     version: career-ops-v2.0.0
     update: false
 
-# The package's postinstall also downloads the Chromium that Playwright needs.
+# No npm ci: upstream does not ship a lock file. The postinstall also downloads the Chromium that Playwright needs.
 - name: Install career-ops dependencies
   become: true
   become_user: moltron
   ansible.builtin.command:
-    cmd: npm ci
+    cmd: npm install --no-audit --no-fund
     chdir: /home/moltron/career-ops
     creates: /home/moltron/career-ops/node_modules/playwright
 
