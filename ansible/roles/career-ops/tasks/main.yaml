@@ -88,6 +88,15 @@
     group: moltron
     mode: preserve
 
+# Moltron can use it only once it is added by hand to its skill list in openclaw.json.
+- name: Install Moltron's apply skill
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../tools/career-ops/skills/"
+    dest: /home/moltron/.openclaw/workspace/skills/
+    owner: moltron
+    group: moltron
+    mode: preserve
+
 - name: Install the career-ops jobs
   ansible.builtin.copy:
     dest: "/home/moltron/.config/systemd/user/{{ item.name }}"
