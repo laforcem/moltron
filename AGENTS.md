@@ -129,6 +129,8 @@ A durable, read-write `rclone mount` FUSE mount of the whole Dropbox account at 
 
 Job search tooling at `/home/moltron/career-ops`, code and personal data together. Ansible clones it once and never updates it: updates go through `node update-system.mjs`. `cv.md` there is a copy, refreshed by `career-ops-cv.path` whenever the Obsidian CV note changes, so edit the note. The PC and Mac reach it with `tools/cops`.
 
+`career-ops-scan.timer` scans at 09:00 and `career-ops-leads.timer` runs `tools/career-ops/leads.mjs` at 10:00: it reads a Trello checklist through the gateway, queues open postings, grades them on Haiku and reports on Telegram. The Trello ids are in `~/.config/career-ops/leads.env`, written by hand. Grading needs `claude auth login` as `moltron`.
+
 ## Open questions carried forward
 
 - ACP-spawned Claude Code / Claude Code Remote Control interop — being tested on `issue-17-acp-remote-control`.
