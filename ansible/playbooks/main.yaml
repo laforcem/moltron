@@ -17,3 +17,5 @@
     - rdt-cli
     - browser-tools
     - rclone-dropbox
+    - role: career-ops
+      tags: [career-ops]

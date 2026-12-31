@@ -125,6 +125,10 @@ A durable, read-write `rclone mount` FUSE mount of the whole Dropbox account at 
 
 `~/.config/rclone/rclone.conf` stores the Dropbox `client_secret`/OAuth `token` as plain, unencrypted text. rclone supports real config-file encryption but it isn't enabled — doing so needs the same credential-supervision approach `moltron-mcp-guard` uses for locally-run MCP servers, applied to a standing background process instead: issue #40.
 
+## career-ops (`ansible/roles/career-ops`)
+
+Job search tooling at `/home/moltron/career-ops`, code and personal data together. Ansible clones it once and never updates it: updates go through `node update-system.mjs`. `cv.md` there is a copy, refreshed by `career-ops-cv.path` whenever the Obsidian CV note changes, so edit the note. The PC and Mac reach it with `tools/cops`.
+
 ## Open questions carried forward
 
 - ACP-spawned Claude Code / Claude Code Remote Control interop — being tested on `issue-17-acp-remote-control`.

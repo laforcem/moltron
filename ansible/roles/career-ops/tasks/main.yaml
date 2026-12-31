@@ -1,0 +1,81 @@
+# career-ops, the owner's job search tooling. The checkout also holds personal
+# data that Ansible must never touch, so the clone happens once and career-ops'
+# own updater takes over from there.
+- name: Clone career-ops
+  become: true
+  become_user: moltron
+  ansible.builtin.git:
+    repo: https://github.com/career-ops-hq/career-ops.git
+    dest: /home/moltron/career-ops
+    version: career-ops-v2.0.0
+    update: false
+
+# No npm ci: upstream does not ship a lock file. The postinstall also downloads the Chromium that Playwright needs.
+- name: Install career-ops dependencies
+  become: true
+  become_user: moltron
+  ansible.builtin.command:
+    cmd: npm install --no-audit --no-fund
+    chdir: /home/moltron/career-ops
+    creates: /home/moltron/career-ops/node_modules/playwright
+
+- name: Create moltron's systemd user unit directory
+  ansible.builtin.file:
+    path: /home/moltron/.config/systemd/user
+    state: directory
+    owner: moltron
+    group: moltron
+    mode: "0755"
+
+# The CV is written by hand in Obsidian. career-ops refuses a symlink that
+# leaves its folder, and a sync that replaces the file breaks a hard link, so
+# copy it. An empty note is ignored in case sync is mid-write.
+- name: Install the CV copy service
+  ansible.builtin.copy:
+    dest: /home/moltron/.config/systemd/user/career-ops-cv.service
+    owner: moltron
+    group: moltron
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Copy the CV note into career-ops
+
+      [Service]
+      Type=oneshot
+      ExecCondition=/usr/bin/test -s %h/obsidian/Projects/Career/Areas/Career/CV.md
+      ExecStart=/usr/bin/install -m 644 %h/obsidian/Projects/Career/Areas/Career/CV.md %h/career-ops/.cv.md.new
+      ExecStart=/usr/bin/mv %h/career-ops/.cv.md.new %h/career-ops/cv.md
+
+- name: Install the CV copy trigger
+  ansible.builtin.copy:
+    dest: /home/moltron/.config/systemd/user/career-ops-cv.path
+    owner: moltron
+    group: moltron
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Watch the CV note
+
+      [Path]
+      PathChanged=%h/obsidian/Projects/Career/Areas/Career/CV.md
+
+      [Install]
+      WantedBy=default.target
+
+- name: Look up moltron's UID
+  ansible.builtin.getent:
+    database: passwd
+    key: moltron
+
+- name: Enable the CV copy trigger
+  become: true
+  become_user: moltron
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}/bus"
+  ansible.builtin.systemd:
+    name: career-ops-cv.path
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: started
