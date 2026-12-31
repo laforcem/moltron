@@ -43,7 +43,7 @@ export function reportMessage({ graded = [], failed = [], unconfirmed = [], clos
   const parts = [];
   if (note) parts.push(note);
   for (const l of [...graded].sort((a, b) => b.score - a.score)) {
-    parts.push(`${l.score.toFixed(1)}/5  ${name(l)}${l.pay ? `\n${l.pay}` : ''}\n${l.reason}\n${l.url}`);
+    parts.push(`${l.score.toFixed(1)}/5  ${name(l)}${l.pay ? `\n${l.pay}` : ''}\n${l.reason}${l.flagged ? '\nWarning: some wording in this posting may be aimed at AI tools.' : ''}\n${l.url}`);
   }
   if (closed.length) parts.push(`Closed: ${closed.map(name).join('; ')}`);
   if (duplicate.length) parts.push(`Already in your tracker: ${duplicate.map((l) => `${name(l)} (#${l.num}, ${l.status})`).join('; ')}`);
