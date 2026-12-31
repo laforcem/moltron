@@ -79,3 +79,96 @@
     daemon_reload: true
     enabled: true
     state: started
+
+- name: Install the scan and lead scripts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../tools/career-ops/"
+    dest: /home/moltron/career-ops-tools/
+    owner: moltron
+    group: moltron
+    mode: preserve
+
+- name: Install the career-ops jobs
+  ansible.builtin.copy:
+    dest: "/home/moltron/.config/systemd/user/{{ item.name }}"
+    owner: moltron
+    group: moltron
+    mode: "0644"
+    content: "{{ item.content }}"
+  loop_control:
+    label: "{{ item.name }}"
+  loop:
+    - name: career-ops-failed@.service
+      content: |
+        [Unit]
+        Description=Tell the owner that %i failed
+
+        [Service]
+        Type=oneshot
+        Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+        ExecStart=/usr/bin/env node %h/career-ops-tools/notify-failure.mjs %i
+    - name: career-ops-scan.service
+      content: |
+        [Unit]
+        Description=Scan job boards for new postings
+        OnFailure=career-ops-failed@%N.service
+
+        [Service]
+        Type=oneshot
+        WorkingDirectory=%h/career-ops
+        Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+        ExecStart=/usr/bin/env node scan.mjs --quiet
+        TimeoutStartSec=1h
+    - name: career-ops-scan.timer
+      content: |
+        [Unit]
+        Description=Daily job scan
+
+        [Timer]
+        OnCalendar=*-*-* 09:00
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+    # leads.env holds LEADS_CHECKLIST and LEADS_CARD, the Trello ids. Written by hand.
+    - name: career-ops-leads.service
+      content: |
+        [Unit]
+        Description=Import and grade the leads on the Trello checklist
+        After=career-ops-scan.service
+        OnFailure=career-ops-failed@%N.service
+
+        [Service]
+        Type=oneshot
+        WorkingDirectory=%h/career-ops
+        EnvironmentFile=%h/.config/career-ops/leads.env
+        Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+        ExecStart=/usr/bin/env node %h/career-ops-tools/leads.mjs
+        TimeoutStartSec=3h
+    - name: career-ops-leads.timer
+      content: |
+        [Unit]
+        Description=Daily lead import
+
+        [Timer]
+        OnCalendar=*-*-* 10:00
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+
+- name: Enable the career-ops timers
+  become: true
+  become_user: moltron
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.getent_passwd.moltron[1] }}/bus"
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: started
+  loop:
+    - career-ops-scan.timer
+    - career-ops-leads.timer
